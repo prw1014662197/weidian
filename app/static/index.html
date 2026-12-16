@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#ffb6c1">
+  <title>微店智能助手 · 订单处理</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <div class="bg-decor" aria-hidden="true">
+    <span class="blob blob-a"></span>
+    <span class="blob blob-b"></span>
+    <span class="blob blob-c"></span>
+  </div>
+
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark">微</span>
+      <div class="brand-text">
+        <h1>微店智能助手</h1>
+        <p>订单纠错 · 拆单建议 · 复核导出</p>
+      </div>
+    </div>
+    <nav class="nav" aria-label="主导航">
+      <button class="nav-btn is-active" data-view="upload" type="button">上传处理</button>
+      <button class="nav-btn" data-view="progress" type="button" id="navProgress">处理进度</button>
+      <button class="nav-btn" data-view="records" type="button" id="navRecords">导出记录</button>
+      <button class="nav-btn" type="button" id="openProductsBtn">商品配置</button>
+    </nav>
+  </header>
+
+  <main class="container">
+    <!-- ============================ 上传页 ============================ -->
+    <section id="view-upload" class="view is-active">
+      <div class="library-bar">
+        <div class="library-hint">
+          <span class="library-icon" aria-hidden="true">📦</span>
+          <p style="display: inline-table;">
+            <strong>建议先导入商品库</strong>
+          </p>
+        </div>
+        <button id="importProductsBtn" class="btn btn-ghost btn-sm" type="button">
+          导入商品库
+        </button>
+        <input type="file" id="productFileInput" accept=".xlsx" hidden>
+      </div>
+
+      <div class="hero-grid">
+        <div class="card upload-card">
+          <span class="eyebrow">STEP 01 · 导入</span>
+          <h2>上传代发订单</h2>
+          <p class="muted">支持微店导出的 .xlsx 文件。系统会自动识别字段、校验地址、拦截留言冲突，并给出拆单建议。</p>
+
+          <div id="dropzone" class="dropzone" tabindex="0" role="button" aria-label="选择 Excel 文件">
+            <input type="file" id="fileInput" accept=".xlsx" hidden>
+            <div class="drop-icon" aria-hidden="true">
+              <svg viewBox="0 0 48 48" fill="none">
+                <path d="M24 33V13m0 0-7 7m7-7 7 7" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+                <path d="M12 32v4a4 4 0 0 0 4 4h16a4 4 0 0 0 4-4v-4" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/>
+              </svg>
+            </div>
+            <p class="drop-title">拖拽文件到这里，或 <button type="button" class="link" id="browseBtn">点击选择</button></p>
+            <p class="drop-hint">仅支持 .xlsx · 首行为字段名</p>
+          </div>
+
+          <div id="fileMeta" class="file-meta is-hidden">
+            <span class="file-icon">XLSX</span>
+            <div class="file-info">
+              <strong id="fileName"></strong>
+              <span class="muted" id="fileSize"></span>
+            </div>
+            <button type="button" class="icon-btn" id="clearFileBtn" aria-label="移除文件">×</button>
+          </div>
+
+          <button id="startBtn" class="btn btn-primary btn-block" type="button" disabled>
+            <span class="btn-label">开始处理</span>
+            <span class="btn-spinner" aria-hidden="true"></span>
+          </button>
+          <p class="muted tiny">点击后立即返回任务ID，处理在后台进行，可随时切到“处理进度”查看。</p>
+        </div>
+
+        <aside class="card flow-card hidden">
+          <span class="eyebrow">PIPELINE</span>
+          <h3>自动处理业务</h3>
+          <ol class="flow-list">
+            <li>
+              <span class="flow-num">·</span>
+              <div><strong>导入与纠错</strong><p>字段语义映射、地址电话软错误识别</p></div>
+            </li>
+            <li>
+              <span class="flow-num">·</span>
+              <div><strong>留言冲突拦截</strong><p>指定快递、延迟发货等诉求自动标出</p></div>
+            </li>
+            <li>
+              <span class="flow-num">·</span>
+              <div><strong>预售拆单建议</strong><p>同单预售 + 现货混合时给出拆单方案</p></div>
+            </li>
+            <li>
+              <span class="flow-num">·</span>
+              <div><strong>话术与导出</strong><p>生成买家说明话术，输出处理后 Excel</p></div>
+            </li>
+          </ol>
+          <div class="soft-tip">
+            <span class="tip-dot"></span>
+            低置信度留言不会默认拦截，而是带提醒放行，复核时可随时纳入。
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- ============================ 进度页 ============================ -->
+    <section id="view-progress" class="view">
+      <div class="card progress-card">
+        <div class="section-head">
+          <div>
+            <span class="eyebrow">STEP 02 · 处理</span>
+            <h2 id="progressTitle">正在处理订单…</h2>
+          </div>
+          <div class="poll-badge" id="pollBadge"><span class="pulse"></span><span id="pollText">轮询中</span></div>
+        </div>
+
+        <div class="stepper" id="stepper" aria-label="处理进度"></div>
+
+        <p id="progressDesc" class="progress-desc muted">正在读取任务状态…</p>
+
+        <div id="progressMsg" class="progress-msg is-hidden">
+          <span class="progress-msg-dot"></span>
+          <span id="progressMsgText"></span>
+        </div>
+
+        <div id="failBox" class="alert alert-danger is-hidden">
+          <strong>任务失败</strong>
+          <p id="failReason"></p>
+          <div class="fail-actions">
+            <button id="retryTaskBtn" class="btn btn-primary btn-sm" type="button">重试任务</button>
+          </div>
+          <p class="muted small">点击重试将重新投递任务，从最近 checkpoint / 已成功步骤继续，不重复已完成步骤。</p>
+        </div>
+
+        <div class="task-meta" id="taskMeta"></div>
+
+        <div class="actions-row">
+          <button id="goSplitBtn" class="btn btn-primary is-hidden" type="button">去确认拆单</button>
+          <button id="goRecordsBtn" class="btn btn-primary is-hidden" type="button">查看导出记录</button>
+          <button id="backUploadBtn" class="btn btn-ghost" type="button">再传一批</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================ 待拆单确认页 ============================ -->
+    <section id="view-split" class="view">
+      <div class="card">
+        <div class="section-head">
+          <div>
+            <span class="eyebrow">STEP 03 · 确认</span>
+            <h2>待拆单确认</h2>
+            <p class="muted">同一订单号下同时存在预售与现货。默认现货行继续发货，预售行纳入未发货表；你可以逐行调整后再确认。</p>
+          </div>
+          <span class="count-pill" id="splitCount">0 单</span>
+        </div>
+
+        <div id="splitList" class="split-list"></div>
+
+        <div class="split-actions">
+          <button id="defaultSplitBtn" class="btn btn-ghost" type="button">全部按默认策略</button>
+          <button id="confirmSplitBtn" class="btn btn-primary" type="button">勾选确认</button>
+        </div>
+        <p class="muted tiny">勾选框表示“该行按预售拆出发货”。全部按默认策略会直接使用模型的判定结果。</p>
+      </div>
+    </section>
+
+    <!-- ============================ 记录页 ============================ -->
+    <section id="view-records" class="view">
+      <div class="stats-grid" id="statsGrid">
+        <div class="card stat-card">
+          <span class="stat-label">拦截总数</span>
+          <strong class="stat-value" id="statIntercepted">—</strong>
+          <span class="stat-note">未发货数据行</span>
+        </div>
+        <div class="card stat-card">
+          <span class="stat-label">人工撤销率</span>
+          <strong class="stat-value" id="statReversal">—</strong>
+          <span class="stat-note">复核纳入 / 拦截总数</span>
+        </div>
+        <div class="card stat-card">
+          <span class="stat-label">低置信度占比</span>
+          <strong class="stat-value" id="statLowConf">—</strong>
+          <span class="stat-note">置信度 &lt; 0.7 的判定</span>
+        </div>
+        <div class="card stat-card stat-trend">
+          <div class="trend-head">
+            <span class="stat-label">误判趋势</span>
+            <span class="muted tiny">近 14 天</span>
+          </div>
+          <div id="trendBars" class="trend-bars" aria-label="误判趋势"></div>
+          <span class="stat-note" id="trendNote">—</span>
+        </div>
+      </div>
+
+      <div class="card records-card">
+        <div class="section-head">
+          <div>
+            <span class="eyebrow">EXPORTS</span>
+            <h2>导出记录</h2>
+          </div>
+          <button id="refreshRecordsBtn" class="btn btn-ghost btn-sm" type="button">刷新</button>
+        </div>
+
+        <div id="recordsList" class="records-list"></div>
+        <div id="recordsEmpty" class="empty is-hidden">
+          <div class="empty-icon">📄</div>
+          <h3>还没有导出记录</h3>
+          <p>完成一批订单处理后，这里会出现可下载的处理后表与未发货表。</p>
+          <button class="btn btn-primary" type="button" data-view="upload">去上传订单</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ============================ 复核抽屉 ============================ -->
+  <div id="drawerOverlay" class="drawer-overlay is-hidden"></div>
+  <aside id="reviewDrawer" class="drawer" aria-hidden="true" aria-label="复核未发货订单">
+    <div class="drawer-head">
+      <div>
+        <span class="eyebrow">REVIEW</span>
+        <h3>复核未发货订单</h3>
+        <p class="muted" id="drawerSub">—</p>
+      </div>
+      <button id="closeDrawerBtn" class="icon-btn" type="button" aria-label="关闭">×</button>
+    </div>
+
+    <div class="drawer-toolbar">
+      <label class="check">
+        <input type="checkbox" id="selectAllUndelivered">
+        <span>全选可纳入</span>
+      </label>
+      <span class="muted small" id="drawerSelected">已选 0 条</span>
+    </div>
+
+    <div id="undeliveredList" class="undelivered-list"></div>
+
+    <div class="drawer-footer">
+      <button id="includeBtn" class="btn btn-primary btn-block" type="button" disabled>纳入处理后订单</button>
+      <p class="muted tiny">纳入后该行状态变为“已纳入”（软删不物理删），并写入误判样本。地址明显错误的行标红不可纳入。</p>
+    </div>
+  </aside>
+
+  <!-- ============================ 商品配置中心 ============================ -->
+  <div id="productsOverlay" class="products-overlay is-hidden" aria-hidden="true">
+    <div class="products-modal" role="dialog" aria-modal="true" aria-label="商品配置中心">
+      <div class="products-head">
+        <div>
+          <span class="eyebrow">PRODUCTS</span>
+          <h3>商品配置中心</h3>
+          <p class="muted">关闭开关即标记为不可发货；修改后自动保存，无需手动提交。</p>
+        </div>
+        <button id="closeProductsBtn" class="icon-btn" type="button" aria-label="关闭">×</button>
+      </div>
+      <div class="products-toolbar">
+        <span class="muted small" id="productsCount">正在加载…</span>
+        <button id="refreshProductsBtn" class="btn btn-ghost btn-sm" type="button">刷新</button>
+      </div>
+      <div class="products-table-wrap">
+        <table class="products-table">
+          <thead>
+            <tr>
+              <th>商品ID</th>
+              <th>商品标题</th>
+              <th>规格型号</th>
+              <th>当前类型</th>
+              <th>是否可发货</th>
+              <th>到货时间</th>
+            </tr>
+          </thead>
+          <tbody id="productsTableBody"></tbody>
+        </table>
+        <div id="productsEmpty" class="empty is-hidden">
+          <div class="empty-icon">📦</div>
+          <h3>还没有商品</h3>
+          <p>请先在上传页导入商品库 Excel。</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============================ 智能助手（统一弹层） ============================ -->
+  <div id="assistantOverlay" class="ai-overlay is-hidden" aria-hidden="true">
+    <div class="ai-modal assistant-modal" role="dialog" aria-modal="true" aria-label="智能助手">
+      <!-- 顶部固定区域：标题区 → 当前导出任务 → 模式 Tab -->
+      <div class="assistant-top">
+        <header class="ai-head assistant-head">
+          <div class="ai-head-main">
+            <span class="ai-head-avatar" aria-hidden="true">🤖</span>
+            <div>
+              <span class="eyebrow">AI ASSISTANT</span>
+              <h3>智能助手</h3>
+              <p class="muted" id="assistantSub">赠品追加 · 智能问数 · 订单查询</p>
+            </div>
+            <div class="assistant-taskbar">
+            <label class="assistant-task-label" for="assistantTaskSelect">当前导出任务</label>
+            <select id="assistantTaskSelect" class="assistant-task-select" aria-label="选择导出任务"></select>
+            <!-- <span id="assistantTaskHint" class="muted small">仅列出已完成导出记录</span> -->
+          </div>
+          </div>
+          <button id="closeAssistantBtn" class="icon-btn" type="button" aria-label="关闭">×</button>
+        </header>
+
+        <div class="assistant-tabs" role="tablist" aria-label="助手模式">
+          <button class="assistant-tab is-active" data-assistant-mode="append" type="button" role="tab">
+            <span class="assistant-tab-label">🎁 赠品追加</span>
+          </button>
+          <button class="assistant-tab" data-assistant-mode="insight" type="button" role="tab">
+            <span class="assistant-tab-label">📊 智能问数</span>
+          </button>
+          <button class="assistant-tab" data-assistant-mode="query" type="button" role="tab">
+            <span class="assistant-tab-label">🔍 订单查询</span>
+          </button>
+        </div>
+      </div>
+
+      <div id="assistantEmpty" class="assistant-empty is-hidden">
+        <div class="assistant-empty-icon">📭</div>
+        <h4>请先选择导出任务</h4>
+        <p>仅列出状态为“完成”的导出记录；选择后即可使用赠品追加、智能问数与订单查询。</p>
+      </div>
+
+      <div id="assistantPanes" class="assistant-panes">
+        <!-- 赠品追加 -->
+        <section id="assistantPaneAppend" class="assistant-pane is-active" data-pane="append">
+          <div class="assistant-pane-toolbar">
+            <div class="ai-warning-banner assistant-warning">
+              <span class="ai-warning-icon" aria-hidden="true">⚠️</span>
+              <span>本窗口为单次指令执行器。修改规则请直接输入最新完整的指令（系统将自动覆盖重算）。请勿说“修改刚才的话”。</span>
+            </div>
+            <button id="aiRevokeBtn" class="btn btn-danger btn-sm" type="button">
+              撤销追加
+            </button>
+          </div>
+          <div id="aiChat" class="ai-chat assistant-chat" aria-live="polite"></div>
+          <footer class="ai-compose assistant-compose">
+            <div class="ai-compose-box">
+              <textarea id="aiInstruction" class="ai-textarea" rows="3" maxlength="1000"
+                placeholder="例如：买 2 个【商品A】送 1 个【商品B】，仅限一次；买 5 个【商品C】送 2 个【商品D】，上不封顶。"></textarea>
+              <div class="ai-compose-tools">
+                <span class="ai-shortcut">Ctrl / ⌘ + Enter 发送</span>
+                <button id="aiPreviewBtn" class="btn btn-primary btn-sm ai-send-btn" type="button">
+                  解析并预览
+                </button>
+              </div>
+            </div>
+            <div id="aiConfirmBar" class="ai-confirm-bar is-hidden">
+              <div class="ai-confirm-summary">
+                <strong id="aiConfirmTitle">预览已就绪</strong>
+                <span id="aiConfirmSummary"></span>
+              </div>
+              <button id="aiConfirmBtn" class="btn btn-primary ai-confirm-btn" type="button">
+                确认执行（覆盖上一次追加）
+              </button>
+            </div>
+          </footer>
+        </section>
+
+        <!-- 智能问数 -->
+        <section id="assistantPaneInsight" class="assistant-pane" data-pane="insight">
+          <div class="assistant-scroll">
+            <div class="assistant-bubble-row">
+              <span class="assistant-bubble-avatar" aria-hidden="true">🤖</span>
+              <div class="assistant-bubble-card">
+                <div class="insight-section-head">
+                  <strong>预设分析</strong>
+                  <span class="muted tiny">自动生成 · 不调用模型</span>
+                </div>
+                <div id="insightPreset" class="insight-preset">
+                  <div class="insight-loading">正在加载预设分析…</div>
+                </div>
+              </div>
+            </div>
+            <div id="insightAnswerList" class="insight-answer-list"></div>
+          </div>
+          <div class="insight-ask-section assistant-insight-ask">
+            <div class="insight-section-head">
+              <strong>自然语言提问</strong>
+              <span class="muted tiny">只读统计 · 单轮独立</span>
+            </div>
+            <div id="insightChips" class="insight-chips">
+              <button type="button" class="insight-chip" data-question="拦截分布">拦截分布</button>
+              <button type="button" class="insight-chip" data-question="Top5 商品">Top5 商品</button>
+              <button type="button" class="insight-chip" data-question="预售占比">预售占比</button>
+              <button type="button" class="insight-chip" data-question="未发货">未发货</button>
+              <button type="button" class="insight-chip" data-question="AI 追赠品总数">AI 追赠品总数</button>
+            </div>
+            <div class="insight-ask-box">
+              <textarea id="insightQuestion" class="insight-textarea" rows="2" maxlength="500"
+                placeholder="例如：浙江省未发货有几单？卖得最多的商品前五是什么？"></textarea>
+              <button id="insightAskBtn" class="btn btn-primary btn-sm" type="button">提问</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- 订单查询 -->
+        <section id="assistantPaneQuery" class="assistant-pane" data-pane="query">
+          <div class="assistant-scroll">
+            <div id="orderQueryMeta" class="query-meta">导出记录 #— · 处理后 0 单</div>
+            <div class="query-table-wrap">
+              <table class="query-table">
+                <thead>
+                  <tr>
+                    <th>订单编号</th>
+                    <th>商品</th>
+                    <th>收货人/提货人姓名</th>
+                    <th>手机号</th>
+                    <th>收货/提货详细地址</th>
+                    <th>卖家备注</th>
+                    <th>是否含 AI 追加赠品</th>
+                    <th>操作</th>
+                  </tr>
+                </thead>
+                <tbody id="orderQueryTableBody"></tbody>
+              </table>
+            </div>
+            <div id="orderQueryEmpty" class="empty is-hidden">
+              <div class="empty-icon">📦</div>
+              <h3>暂无处理后订单</h3>
+              <p>当前导出记录没有处理后订单数据。</p>
+            </div>
+            <div id="orderQueryPager" class="query-pager"></div>
+          </div>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============================ 智能助手悬浮入口 ============================ -->
+  <button id="openAssistantBtn" class="assistant-fab" type="button"
+    aria-label="打开智能助手" title="智能助手">
+    <span class="assistant-fab-icon" aria-hidden="true">🤖</span>
+    <span class="assistant-fab-text">智能助手</span>
+  </button>
+
+  <div id="toastStack" class="toast-stack" aria-live="polite"></div>
+
+  <script src="/static/app.js" defer></script>
+</body>
+</html>

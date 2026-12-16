@@ -1,0 +1,27 @@
+# 智能助手 · 后端依赖（Python 3.11+）
+# 阶段二：FastAPI 骨架（FastAPI / Pydantic / SQLAlchemy / PyMySQL / Redis）
+
+fastapi==0.167.0
+uvicorn[standard]==0.56.0
+
+SQLAlchemy==2.1.10
+PyMySQL==1.2.3
+cryptography==51.0.1          # MySQL 8 caching_sha2_password 认证所需
+
+pydantic==2.14.4
+pydantic-settings==2.16.4
+python-dotenv==1.2.4
+
+redis==8.2.0
+
+# 阶段三：DeepSeek（OpenAI 兼容协议）与 JSON Schema 校验
+openai==3.66.0
+jsonschema==4.26.0
+
+# 阶段四：LangGraph 编排 + SQLite checkpoint（单 worker，持久化续跑）
+langgraph==1.3.2
+langgraph-checkpoint-sqlite==3.2.0
+
+# 阶段五 / 六：Excel 导出、上传解析
+openpyxl==3.1.5
+python-multipart==0.0.34
